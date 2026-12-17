@@ -1,0 +1,51 @@
+name: rst-platform
+services:
+  postgres:
+    image: postgres:16.8-bookworm
+    environment:
+      POSTGRES_DB: rst
+      POSTGRES_USER: rst
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    restart: unless-stopped
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U rst -d rst']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    logging: &logging
+      driver: json-file
+      options: {max-size: 10m, max-file: '5'}
+  migrate:
+    build: {context: ., dockerfile: infrastructure/docker/api.Dockerfile}
+    env_file: .env
+    command: [alembic, upgrade, head]
+    depends_on:
+      postgres: {condition: service_healthy}
+    restart: 'no'
+    logging: *logging
+  api:
+    build: {context: ., dockerfile: infrastructure/docker/api.Dockerfile}
+    env_file: .env
+    ports: ['127.0.0.1:8000:8000']
+    volumes:
+      - app_data:/app/data
+      - app_logs:/app/logs
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 30s
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/ready', timeout=5)"]
+      interval: 15s
+      timeout: 6s
+      retries: 3
+    logging: *logging
+volumes:
+  postgres_data:
+  app_data:
+  app_logs:

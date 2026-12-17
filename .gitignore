@@ -1,0 +1,10 @@
+logs/
+data/
+models/
+__pycache__/
+*.pyc
+*.pyo
+*.db
+*.db-*
+*.log
+
